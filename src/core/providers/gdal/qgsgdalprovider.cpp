@@ -44,8 +44,10 @@
 #include "qgsprovidersublayerdetails.h"
 #include "qgsproviderutils.h"
 #include "qgscplerrorhandler_p.h"
+#include "qgscplhttpfetchoverrider.h"
 #include "qgsmetadatautils.h"
 #include "qgsgdalclouddataitems.h"
+#include "qgssetrequestinitiator_p.h"
 
 #include <QImage>
 #include <QColor>
@@ -3463,6 +3465,20 @@ bool QgsGdalProvider::initIfNeeded()
   gdalUri = dataSourceUri( true );
 
   sanitizeVRTFile( gdalUri );
+
+  // Extract authcfg from URI if present (similar to QgsOgrProvider)
+  QString authCfg;
+  if ( gdalUri.contains( "authcfg"_L1 ) )
+  {
+    const thread_local QRegularExpression authcfgRe( u" authcfg='([^']+)'"_s );
+    QRegularExpressionMatch match;
+    if ( gdalUri.contains( authcfgRe, &match ) )
+    {
+      authCfg = match.captured( 1 );
+    }
+  }
+  QgsCPLHTTPFetchOverrider oCPLHTTPFetcher( authCfg );
+  QgsSetCPLHTTPFetchOverriderInitiatorClass( oCPLHTTPFetcher, QStringLiteral( "QgsGdalProvider" ) );
 
   CPLErrorReset();
   mGdalBaseDataset = gdalOpen( gdalUri, mUpdate ? GDAL_OF_UPDATE : GDAL_OF_READONLY );
